@@ -149,6 +149,10 @@ td.n,th.n{text-align:end}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:700}
 .seg button[data-s=sell][aria-pressed=true]{background:var(--blue);color:#fff}
 .seg button[data-s=buy][aria-pressed=true]{background:var(--red);color:#fff}
+.hpick{margin-top:12px}
+.hpick[hidden]{display:none}
+.hpick .row{flex-wrap:wrap;gap:8px;margin-top:6px}
+.hpick button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
 </style>
 <section class="wrap" id="add">
   <h2>매매 입력</h2>
@@ -162,6 +166,7 @@ td.n,th.n{text-align:end}
     <div style="grid-column:span 2"><label for="fMemo">코멘트(선택, 매도 시 카드에 표시)</label><input id="fMemo" maxlength="60" placeholder="한두 줄 메모"></div>
     <div><button class="pri" type="submit" style="width:100%">추가</button></div>
   </form>
+  <div class="hpick" id="hpick" hidden><span class="note">보유 종목 — 누르면 종목과 수량(전부)이 채워져요. 일부만 팔면 수량만 고치세요.</span><div class="row" id="hpickList"></div></div>
   <div class="msg" id="formMsg"></div>
 </section>
 
@@ -182,7 +187,7 @@ td.n,th.n{text-align:end}
 <section class="wrap" id="hold">
   <h2>보유 중</h2>
   <p class="sub">아직 팔지 않은 종목이에요. 이 부분도 카드에는 들어가지 않아요.</p>
-  <table class="stack"><thead><tr><th>종목</th><th class="n">수량</th><th class="n">평균단가</th><th class="n">매입금액</th><th>보유 시작</th></tr></thead><tbody id="holds"></tbody></table>
+  <table class="stack"><thead><tr><th>종목</th><th class="n">수량</th><th class="n">평균단가</th><th class="n">매입금액</th><th>보유 시작</th><th></th></tr></thead><tbody id="holds"></tbody></table>
 </section>
 
 <style>
@@ -307,7 +312,8 @@ function renderAll(){
   syncMemo();syncPost();
   $('names').innerHTML=[...new Set(S.trades.map(t=>t.name))].map(n=>`<option value="${esc(n)}">`).join('');
   $('rows').innerHTML=R.rows.slice().reverse().map(r=>`<tr><td>${dot(r.date)}</td><td><b>${esc(r.name)}</b>${r.memo?`<br><span class="note">${esc(r.memo)}</span>`:''}</td><td><span class="tag ${r.side==='buy'?'b':'s'}">${r.side==='buy'?'매수':'매도'}</span></td><td class="n">${won(r.price)}</td><td class="n">${won(r.qty)}</td><td class="n ${r.pl!=null?cls(r.pl):''}">${r.err?`<span class="err">${esc(r.err)}</span>`:r.pl!=null?sWon(r.pl):''}</td><td class="n ${r.ret!=null?cls(r.ret):''}">${r.ret!=null?pct(r.ret):''}</td><td class="n"><span class="row" style="justify-content:flex-end">${r.n?`<button class="sm" data-card="${esc(r.id)}">카드</button>`:''}<button class="sm" data-del="${esc(r.id)}" aria-label="삭제">삭제</button></span></td></tr>`).join('')||'<tr><td colspan="8" class="note">위에서 첫 매매를 입력해 보세요.</td></tr>';
-  $('holds').innerHTML=R.holds.map(h=>`<tr><td><b>${esc(h.name)}</b></td><td class="n">${won(h.qty)}</td><td class="n">${won(h.avg)}</td><td class="n">${won(h.avg*h.qty)}</td><td>${dot(h.open)}</td></tr>`).join('')||'<tr><td colspan="5" class="note">보유 중인 종목이 없어요.</td></tr>';
+  $('holds').innerHTML=R.holds.map(h=>`<tr><td><b>${esc(h.name)}</b></td><td class="n">${won(h.qty)}</td><td class="n">${won(h.avg)}</td><td class="n">${won(h.avg*h.qty)}</td><td>${dot(h.open)}</td><td class="n"><button class="sm" data-sellh="${esc(h.name)}">매도</button></td></tr>`).join('')||'<tr><td colspan="6" class="note">보유 중인 종목이 없어요.</td></tr>';
+  renderHoldPick();
   $('deps').innerHTML=S.deposits.slice().sort((a,b)=>a.date<b.date?-1:1).map(d=>`<tr><td>${dot(d.date)}</td><td class="n">${won(d.amount)}원</td><td class="n"><button class="sm" data-dep="${esc(d.id)}">삭제</button></td></tr>`).join('')||'<tr><td colspan="3" class="note">원금을 넣어야 누적수익률이 계산돼요.</td></tr>';
   $('feeBuy').value=S.fees.buy;$('feeSell').value=S.fees.sell;$('feeTax').value=S.fees.tax;
   drawCard();renderPost();
@@ -470,7 +476,22 @@ $('aiBox').addEventListener('keydown',e=>{if(e.target.id==='aiKey'&&e.key==='Ent
 
 /* ---------- form ---------- */
 $('fDate').value=today();$('dDate').value=today();
-document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{side=b.dataset.s;document.querySelectorAll('.seg button').forEach(o=>o.setAttribute('aria-pressed',o===b))}));
+function setSide(s){side=s;document.querySelectorAll('.seg button').forEach(o=>o.setAttribute('aria-pressed',o.dataset.s===s));renderHoldPick()}
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>setSide(b.dataset.s)));
+/* 매도일 때 보유 종목을 눌러서 고르기 — 종목명과 보유 수량 전부를 채우고 단가 칸으로 */
+function renderHoldPick(){
+  const box=$('hpick');if(!box||!R)return;
+  box.hidden=side!=='sell';if(side!=='sell')return;
+  const cur=$('fName').value.trim();
+  $('hpickList').innerHTML=R.holds.length?R.holds.map(h=>`<button type="button" class="sm" data-pickh="${esc(h.name)}" aria-pressed="${h.name===cur}">${esc(h.name)} · ${won(h.qty)}주 · 평단 ${won(h.avg)}원</button>`).join(''):'<span class="note">보유 중인 종목이 없어요. 먼저 매수를 기록하세요.</span>';
+}
+function pickHold(name){
+  const h=R&&R.holds.find(x=>x.name===name);if(!h)return;
+  $('fName').value=h.name;$('fQty').value=h.qty;renderHoldPick();$('fPrice').focus();
+}
+$('hpickList').addEventListener('click',e=>{const b=e.target.closest('[data-pickh]');if(b)pickHold(b.dataset.pickh)});
+$('holds').addEventListener('click',e=>{const b=e.target.closest('[data-sellh]');if(!b)return;setSide('sell');pickHold(b.dataset.sellh);$('add').scrollIntoView({behavior:'smooth',block:'start'})});
+$('fName').addEventListener('input',renderHoldPick);
 $('tf').addEventListener('submit',e=>{
   e.preventDefault();
   const date=$('fDate').value,name=$('fName').value.trim(),price=num($('fPrice').value),qty=Math.floor(num($('fQty').value));
