@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#e3120b">
+<meta name="robots" content="noindex">
+<title>매매일지 · 매도 카드</title>
+<meta name="description" content="주식 매매일지 도구. 매수·매도를 입력하면 평균단가, 실현손익, 이번 매매 수익률, 누적수익률, 승률을 자동으로 계산하고, 매도할 때마다 코멘트를 곁들인 가로형 결과 카드 이미지(PNG)와 블로그 글(제목·본문·태그)을 만들고 AI로 문장을 다듬어 티스토리에 복사해 붙여넣을 수 있습니다. 카드에는 기본으로 수익률(%)만 들어가고 원금·금액은 이 화면에서만 보입니다. 흰 바탕에 빨간 탭, 신문 지면 같은 카드 디자인.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#eef2f4);--mute:light-dark(#5b6670,#9aa8b1);--panel:light-dark(#e3ecf0,#1a2830);--rule:light-dark(#d3dce1,#2b3b45);--red:light-dark(#e3120b,#ff5d52);--blue:light-dark(#1f5fc4,#79a7ff);--slate:light-dark(#2e6f8e,#86bdd6);--field:light-dark(#fff,#0c1418)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Noto Serif KR",Pretendard,serif;font-weight:700;line-height:1.1;margin:0}
+h2{font-size:clamp(22px,3vw,28px);margin-bottom:6px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+section{padding:36px 0;border-top:1px solid var(--rule)}
+.sub{color:var(--mute);margin:0 0 18px;font-size:15px}
+button,input,select{font:inherit;font-size:16px}
+button{min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--rule);background:var(--field);color:var(--ink);cursor:pointer}
+button.pri{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+button.sm{min-height:36px;padding:0 10px;font-size:14px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+input,select{min-height:44px;padding:0 12px;border:1px solid var(--rule);border-radius:6px;background:var(--field);color:var(--ink);width:100%}
+label{display:block;font-size:14px;color:var(--mute);font-weight:600}
+.up{color:var(--red)}.dn{color:var(--blue)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{font-size:13px;color:var(--mute);text-align:start;font-weight:600;padding:8px 6px;border-bottom:2px solid var(--ink)}
+td{padding:10px 6px;border-bottom:1px solid var(--rule);vertical-align:middle}
+td.n,th.n{text-align:end}
+.msg{min-height:22px;font-size:14px;color:var(--slate);margin-top:8px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.top{padding:28px 0 36px}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:700;font-size:14px;padding:6px 12px;margin-bottom:14px}
+.top h1{font-size:clamp(32px,5vw,48px)}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:32px;margin-top:24px;align-items:start}
+@media(max-width:960px){.grid{grid-template-columns:minmax(0,1fr)}}
+.cardbox img{display:block;width:100%;aspect-ratio:16/9;border:1px solid var(--rule);background:#fff}
+#memo{font:16px/1.5 Pretendard,system-ui,sans-serif;min-height:96px;resize:vertical}
+.priv{background:var(--panel);padding:20px}
+.priv .k{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 16px;margin-top:12px}
+.priv b{display:block;font-size:clamp(24px,3.4vw,34px);line-height:1.15;font-variant-numeric:tabular-nums}
+.priv span{font-size:13px;color:var(--mute);font-weight:600}
+.lock{font-size:13px;color:var(--mute);margin:0}
+.opts{margin-top:22px;display:grid;gap:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chk{display:flex;gap:10px;align-items:flex-start;font-size:15px;color:var(--ink);font-weight:500}
+.chk input{width:22px;min-height:22px;height:22px;margin-top:2px;accent-color:var(--red)}
+.note{font-size:13px;color:var(--mute)}
+</style>
+<header class="wrap top">
+  <div class="tab">PIPELINE · 주식투자</div>
+  <h1>매매일지와 매도 카드</h1>
+  <p class="sub" style="margin-top:10px">매도할 때마다 카드 한 장. 블로그에는 수익률만, 투자금은 여기서만 보여요.</p>
+  <div class="grid">
+    <div class="cardbox">
+      <img id="cardImg" alt="매도 결과 카드 미리보기">
+      <p class="note" id="sampleNote">지금 보이는 기록은 샘플이에요(가격은 예시). 아래 '모두 지우기'로 비우고 시작하세요.</p>
+    </div>
+    <div>
+      <div class="priv">
+        <p class="lock">나만 보는 숫자 · 카드에는 안 들어가요</p>
+        <div class="k">
+          <div><span>누적 실현손익</span><b id="kPl"></b></div>
+          <div><span>누적수익률 (원금 대비)</span><b id="kRet"></b></div>
+          <div><span>투입 원금</span><b id="kPrin"></b></div>
+          <div><span>승률</span><b id="kWin"></b></div>
+        </div>
+      </div>
+      <div class="opts">
+        <div><label for="pick">카드로 만들 매도</label><select id="pick"></select></div>
+        <div><label for="memo">카드 코멘트 <span id="memoCount" style="font-weight:500"></span></label><textarea id="memo" maxlength="60" rows="3" placeholder="예: 실적 발표 전에 절반 익절. 나머지는 목표가까지 보유."></textarea></div>
+        <label class="chk"><input type="checkbox" id="showAmt"><span>카드에 손익 금액(원)도 표시<br><span class="note">꺼 두면 수익률(%)만 나가서 투자금 규모가 드러나지 않아요.</span></span></label>
+        <div class="row">
+          <button class="pri" id="savePng">PNG 저장</button>
+          <button id="copyPng">이미지 복사</button>
+        </div>
+        <p class="note" style="margin:0">'이미지 복사' 후 티스토리 글쓰기 화면에 바로 붙여넣을 수 있어요. 둘 다 안 되면 카드 이미지를 길게 누르거나 우클릭해서 저장하세요.</p>
+        <div class="msg" id="cardMsg"></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<style>
+.post{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:32px;align-items:start}
+@media(max-width:960px){.post{grid-template-columns:minmax(0,1fr)}}
+#pWhy{font:16px/1.5 Pretendard,system-ui,sans-serif;min-height:120px;resize:vertical}
+.steps{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:10px;counter-reset:s}
+.steps li{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.steps li::before{counter-increment:s;content:counter(s);width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:700;font-size:14px;flex:none}
+.steps button{min-width:110px}
+.ai{margin-top:20px}
+.aibox{background:var(--panel);padding:16px;margin-top:12px;display:grid;gap:14px}
+.aibox .f b{display:block;font-size:13px;color:var(--mute)}
+.aibox .old{color:var(--mute);text-decoration:line-through;font-size:14px;white-space:pre-wrap;margin:2px 0}
+.aibox .new{white-space:pre-wrap;margin:0}
+.pv{border:1px solid var(--rule);padding:clamp(16px,3vw,32px);background:var(--field)}
+.pv .pcat{color:var(--red);font-size:14px;font-weight:700}
+.pv .pt{font:700 clamp(20px,2.6vw,26px)/1.35 Pretendard,sans-serif;margin:4px 0 18px}
+.pv img{display:block;width:100%;aspect-ratio:16/9;border:1px solid var(--rule);background:#fff}
+.pv .pb h3{font-size:18px;margin:22px 0 4px}.pv .pb p{margin:0 0 8px}.pv .pb ul{margin:0;padding-inline-start:20px}
+.pv .ptags{color:var(--mute);font-size:14px;margin:20px 0 0}
+</style>
+<section class="wrap" id="post">
+  <h2>블로그 글</h2>
+  <p class="sub">위에서 고른 매도로 글을 만들어요. 쓰는 대로 미리보기에 반영되고 이 브라우저에 저장돼요.</p>
+  <div class="post">
+    <div>
+      <div class="opts" style="margin-top:0">
+        <div><label for="pWhy">매매 노트</label><textarea id="pWhy" placeholder="이번 매매 메모. 비워 두면 글에서 빠져요."></textarea></div>
+        <div><label for="pNext">한 줄 소감</label><input id="pNext" maxlength="100" placeholder="예: 분할 매도는 역시 마음이 편하다"></div>
+        <div><label for="pTags">추가 태그 (쉼표로 구분)</label><input id="pTags" placeholder="'매매일지'와 종목명은 자동으로 들어가요"></div>
+        <label class="chk"><input type="checkbox" id="pPrev"><span>글 끝에 '지난 매매일지' 3개 넣기</span></label>
+      </div>
+      <div class="ai" id="aiRow">
+        <div class="row"><button class="sm" id="aiBtn">AI로 다듬기</button><select id="aiTone" aria-label="문체" style="width:auto;min-height:36px;font-size:14px"><option value="keep">내 말투 유지</option><option value="formal">~습니다체</option><option value="polite">~요체</option></select></div>
+        <p class="note" style="margin:6px 0 0">매매 노트, 한 줄 소감, 카드 코멘트를 맞춤법과 문장만 다듬어요. 원금이나 금액은 보내지 않아요.</p>
+        <div id="aiBox" class="aibox" hidden></div>
+      </div>
+      <ol class="steps">
+        <li><button class="sm" id="cTitle">제목 복사</button><span class="note">티스토리 제목 칸에</span></li>
+        <li><button class="sm" id="cImg">이미지 복사</button><span class="note">본문 맨 위에</span></li>
+        <li><button class="sm" id="cBody">본문 복사</button><span class="note">이미지 아래에</span></li>
+        <li><button class="sm" id="cTags">태그 복사</button><span class="note">태그 칸에</span></li>
+      </ol>
+      <div class="msg" id="postMsg"></div>
+    </div>
+    <article class="pv" id="pv"></article>
+  </div>
+</section>
+
+
+<style>
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end}
+.seg{display:flex;border:1px solid var(--rule);border-radius:6px;overflow:hidden}
+.seg button{flex:1;border:0;border-radius:0;background:var(--field)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:700}
+.seg button[data-s=sell][aria-pressed=true]{background:var(--blue);color:#fff}
+.seg button[data-s=buy][aria-pressed=true]{background:var(--red);color:#fff}
+</style>
+<section class="wrap" id="add">
+  <h2>매매 입력</h2>
+  <p class="sub">분할매수는 평균단가(이동평균법)로 합쳐지고, 매도 손익에서는 수수료·세금이 빠져요.</p>
+  <form id="tf" class="form" novalidate>
+    <div><label for="fDate">날짜</label><input type="date" id="fDate" required></div>
+    <div><label for="fName">종목</label><input id="fName" list="names" placeholder="예: 삼성전자" required><datalist id="names"></datalist></div>
+    <div><label>구분</label><div class="seg" role="group" aria-label="매수 또는 매도"><button type="button" data-s="buy" aria-pressed="true">매수</button><button type="button" data-s="sell" aria-pressed="false">매도</button></div></div>
+    <div><label for="fPrice">단가(원)</label><input id="fPrice" inputmode="numeric" placeholder="0"></div>
+    <div><label for="fQty">수량(주)</label><input id="fQty" inputmode="numeric" placeholder="0"></div>
+    <div style="grid-column:span 2"><label for="fMemo">코멘트(선택, 매도 시 카드에 표시)</label><input id="fMemo" maxlength="60" placeholder="한두 줄 메모"></div>
+    <div><button class="pri" type="submit" style="width:100%">추가</button></div>
+  </form>
+  <div class="msg" id="formMsg"></div>
+</section>
+
+<style>
+.undo{display:none;gap:12px;align-items:center;background:var(--panel);padding:8px 12px;margin-bottom:12px}
+.undo.on{display:flex}
+.tag{font-size:13px;font-weight:700;padding:2px 8px;border-radius:4px;color:#fff}
+.tag.b{background:var(--red)}.tag.s{background:var(--blue)}
+.err{color:var(--red);font-size:13px}
+</style>
+<section class="wrap" id="log">
+  <h2>매매 내역</h2>
+  <p class="sub">매도 줄의 '카드'를 누르면 위 카드가 그 매매로 바뀌어요.</p>
+  <div class="undo" id="undo"><span id="undoTxt"></span><button class="sm" id="undoBtn">되돌리기</button></div>
+  <table class="stack"><thead><tr><th>날짜</th><th>종목</th><th>구분</th><th class="n">단가</th><th class="n">수량</th><th class="n">손익</th><th class="n">수익률</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+</section>
+
+<section class="wrap" id="hold">
+  <h2>보유 중</h2>
+  <p class="sub">아직 팔지 않은 종목이에요. 이 부분도 카드에는 들어가지 않아요.</p>
+  <table class="stack"><thead><tr><th>종목</th><th class="n">수량</th><th class="n">평균단가</th><th class="n">매입금액</th><th>보유 시작</th></tr></thead><tbody id="holds"></tbody></table>
+</section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+.mini{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;align-items:end}
+</style>
+<section class="wrap" id="set">
+  <h2>원금과 비용</h2>
+  <p class="sub">누적수익률 = 누적 실현손익 ÷ 그 매도일까지 넣은 원금. 추가 입금하면 여기에 날짜와 함께 넣어 주세요.</p>
+  <div class="two">
+    <div>
+      <table class="stack"><thead><tr><th>입금일</th><th class="n">금액</th><th></th></tr></thead><tbody id="deps"></tbody></table>
+      <form id="df" class="mini" style="margin-top:12px" novalidate>
+        <div><label for="dDate">입금일</label><input type="date" id="dDate"></div>
+        <div><label for="dAmt">금액(원)</label><input id="dAmt" inputmode="numeric" placeholder="0"></div>
+        <div><button type="submit" style="width:100%">원금 추가</button></div>
+      </form>
+      <div class="msg" id="depMsg"></div>
+    </div>
+    <div>
+      <div class="mini">
+        <div><label for="feeBuy">매수 수수료(%)</label><input id="feeBuy" inputmode="decimal"></div>
+        <div><label for="feeSell">매도 수수료(%)</label><input id="feeSell" inputmode="decimal"></div>
+        <div><label for="feeTax">매도 세금(%)</label><input id="feeTax" inputmode="decimal"></div>
+      </div>
+      <p class="note">처음 값은 예시예요. 쓰는 증권사 수수료와 현재 증권거래세율로 바꿔 주세요. 바꾸면 지난 기록도 다시 계산돼요.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,monospace;border:1px solid var(--rule);border-radius:6px;background:var(--field);color:var(--ink);padding:10px}
+</style>
+<section class="wrap" id="bak" style="padding-bottom:56px">
+  <h2>백업</h2>
+  <p class="sub">기록은 이 브라우저에만 저장돼요. 브라우저 데이터를 지우면 사라지니 가끔 내보내 두세요.</p>
+  <div class="row">
+    <button id="exp">JSON 내보내기</button>
+    <label for="imp" style="display:inline-flex"><span class="sr" style="position:absolute;left:-9999px">JSON 불러오기</span></label>
+    <button id="impBtn">JSON 불러오기</button><input type="file" id="imp" accept="application/json,.json" hidden>
+    <button id="reset">샘플로 되돌리기</button>
+    <button id="wipe">모두 지우기</button>
+  </div>
+  <div class="msg" id="bakMsg"></div>
+  <textarea id="jsonOut" hidden aria-label="백업 JSON"></textarea>
+</section>
+
+<script>
+{
+const KEY='pipeline-journal-v1';
+const SAMPLE={sample:true,showAmt:false,fees:{buy:0.015,sell:0.015,tax:0.2},
+deposits:[{id:'d1',date:'2026-07-01',amount:10000000},{id:'d2',date:'2026-10-01',amount:5000000}],
+trades:[
+{id:'t1',date:'2026-07-03',name:'삼성전자',side:'buy',price:71200,qty:50},
+{id:'t2',date:'2026-07-15',name:'SK하이닉스',side:'buy',price:268000,qty:10},
+{id:'t3',date:'2026-08-04',name:'삼성전자',side:'buy',price:68900,qty:30},
+{id:'t4',date:'2026-08-27',name:'삼성전자',side:'sell',price:74500,qty:80,memo:'물타기로 평단을 낮춘 뒤 반등 구간에서 전량 익절.'},
+{id:'t5',date:'2026-09-08',name:'SK하이닉스',side:'sell',price:259500,qty:10,memo:'손절 기준 -3% 도달. 원칙대로 정리.'},
+{id:'t6',date:'2026-09-22',name:'NAVER',side:'buy',price:214000,qty:15},
+{id:'t7',date:'2026-10-14',name:'카카오',side:'buy',price:41300,qty:100},
+{id:'t8',date:'2026-10-30',name:'NAVER',side:'sell',price:231500,qty:8,memo:'실적 발표 전에 절반 익절. 나머지는 목표가까지 보유.'},
+{id:'t9',date:'2026-11-20',name:'카카오',side:'sell',price:39850,qty:100,memo:'반등을 기다렸지만 거래량이 받쳐주지 않아 손절.',why:'반등을 기대하고 한 달 넘게 기다렸지만 거래량이 붙지 않았습니다. 손절 기준에 닿아 전량 정리했어요.',next:'기다리는 데도 기준이 있어야 한다.',tags:'손절, 주식투자'},
+{id:'t10',date:'2026-12-02',name:'삼성전자',side:'buy',price:72800,qty:40},
+{id:'t11',date:'2026-12-11',name:'NAVER',side:'sell',price:242000,qty:7,memo:'목표가 24만 원 도달. 남은 물량 전부 정리.',why:'9월에 들어간 NAVER를 목표가 24만 원에서 마저 정리했습니다.\n10월 실적 발표 전에 절반을 먼저 익절해 둔 덕분에, 남은 물량은 마음 편하게 들고 갈 수 있었어요.',next:'분할 매도는 역시 마음이 편하다.',tags:'분할매도, 주식투자'}]};
+
+const $=id=>document.getElementById(id);
+const clone=o=>JSON.parse(JSON.stringify(o));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const won=n=>Math.round(n).toLocaleString('ko-KR');
+const sWon=n=>(n>0?'+':'')+won(n)+'원';
+const pct=x=>(x>0?'+':'')+(x*100).toFixed(2)+'%';
+const cls=n=>n>0?'up':n<0?'dn':'';
+const num=v=>Number(String(v).replace(/[^\d.]/g,''));
+const dot=d=>d.replaceAll('-','.');
+const days=(a,b)=>Math.round((new Date(b+'T00:00')-new Date(a+'T00:00'))/864e5);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+function load(){try{const t=localStorage.getItem(KEY);return t?JSON.parse(t):null}catch(e){return null}}
+function store(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function valid(o){return o&&Array.isArray(o.trades)&&Array.isArray(o.deposits)&&o.fees}
+
+let S=load();if(!valid(S)||S.sample)S=clone(SAMPLE);
+let sel=null,side='buy',R=null,undoData=null,wipeArm=0;
+
+function compute(){
+  const f=S.fees,pos={},rows=[],sells=[];let cum=0,w=0,l=0;
+  const ts=S.trades.map((t,i)=>({...t,i})).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.i-b.i);
+  for(const t of ts){
+    const p=pos[t.name]||(pos[t.name]={qty:0,avg:0,fee:0,open:t.date});const r={...t};
+    if(t.side==='buy'){
+      const fee=Math.floor(t.price*t.qty*f.buy/100);
+      if(p.qty===0){p.open=t.date;p.fee=0}
+      p.avg=(p.avg*p.qty+t.price*t.qty)/(p.qty+t.qty);p.qty+=t.qty;p.fee+=fee;
+    }else{
+      if(t.qty>p.qty){r.err='보유 수량('+p.qty+'주)보다 많이 팔았어요';rows.push(r);continue}
+      const amt=t.price*t.qty,cost=Math.floor(amt*f.sell/100)+Math.floor(amt*f.tax/100),bf=p.fee*t.qty/p.qty,basis=p.avg*t.qty;
+      const pl=amt-cost-basis-bf,ret=pl/(basis+bf),avg=p.avg,hold=days(p.open,t.date);
+      p.fee-=bf;p.qty-=t.qty;if(p.qty===0){p.avg=0;p.fee=0}
+      cum+=pl;pl>0?w++:l++;
+      const prin=S.deposits.filter(d=>d.date<=t.date).reduce((s,d)=>s+d.amount,0);
+      Object.assign(r,{n:sells.length+1,avg,pl,ret,hold,cum,cumRet:prin?cum/prin:0,w,l});sells.push(r);
+    }
+    rows.push(r);
+  }
+  const holds=Object.entries(pos).filter(([,p])=>p.qty>0).map(([name,p])=>({name,...p}));
+  const prin=S.deposits.reduce((s,d)=>s+d.amount,0);
+  return{rows,sells,holds,cum,w,l,prin};
+}
+
+function renderAll(){
+  R=compute();store();
+  $('kPl').textContent=sWon(R.cum);$('kPl').className=cls(R.cum);
+  const cr=R.prin?R.cum/R.prin:0;$('kRet').textContent=pct(cr);$('kRet').className=cls(cr);
+  $('kPrin').textContent=won(R.prin)+'원';
+  $('kWin').textContent=R.w+R.l?R.w+'승 '+R.l+'패':'-';
+  $('sampleNote').hidden=!S.sample;
+  $('showAmt').checked=!!S.showAmt;
+  if(!R.sells.find(s=>s.id===sel))sel=R.sells.length?R.sells[R.sells.length-1].id:null;
+  $('pick').innerHTML=R.sells.length?R.sells.slice().reverse().map(s=>`<option value="${esc(s.id)}"${s.id===sel?' selected':''}>#${String(s.n).padStart(2,'0')} ${esc(s.name)} · ${dot(s.date)} · ${pct(s.ret)}</option>`).join(''):'<option>아직 매도 기록이 없어요</option>';
+  syncMemo();syncPost();
+  $('names').innerHTML=[...new Set(S.trades.map(t=>t.name))].map(n=>`<option value="${esc(n)}">`).join('');
+  $('rows').innerHTML=R.rows.slice().reverse().map(r=>`<tr><td>${dot(r.date)}</td><td><b>${esc(r.name)}</b>${r.memo?`<br><span class="note">${esc(r.memo)}</span>`:''}</td><td><span class="tag ${r.side==='buy'?'b':'s'}">${r.side==='buy'?'매수':'매도'}</span></td><td class="n">${won(r.price)}</td><td class="n">${won(r.qty)}</td><td class="n ${r.pl!=null?cls(r.pl):''}">${r.err?`<span class="err">${esc(r.err)}</span>`:r.pl!=null?sWon(r.pl):''}</td><td class="n ${r.ret!=null?cls(r.ret):''}">${r.ret!=null?pct(r.ret):''}</td><td class="n"><span class="row" style="justify-content:flex-end">${r.n?`<button class="sm" data-card="${esc(r.id)}">카드</button>`:''}<button class="sm" data-del="${esc(r.id)}" aria-label="삭제">삭제</button></span></td></tr>`).join('')||'<tr><td colspan="8" class="note">위에서 첫 매매를 입력해 보세요.</td></tr>';
+  $('holds').innerHTML=R.holds.map(h=>`<tr><td><b>${esc(h.name)}</b></td><td class="n">${won(h.qty)}</td><td class="n">${won(h.avg)}</td><td class="n">${won(h.avg*h.qty)}</td><td>${dot(h.open)}</td></tr>`).join('')||'<tr><td colspan="5" class="note">보유 중인 종목이 없어요.</td></tr>';
+  $('deps').innerHTML=S.deposits.slice().sort((a,b)=>a.date<b.date?-1:1).map(d=>`<tr><td>${dot(d.date)}</td><td class="n">${won(d.amount)}원</td><td class="n"><button class="sm" data-dep="${esc(d.id)}">삭제</button></td></tr>`).join('')||'<tr><td colspan="3" class="note">원금을 넣어야 누적수익률이 계산돼요.</td></tr>';
+  $('feeBuy').value=S.fees.buy;$('feeSell').value=S.fees.sell;$('feeTax').value=S.fees.tax;
+  drawCard();renderPost();
+}
+
+/* ---------- card ---------- */
+const cv=document.createElement('canvas');cv.width=1600;cv.height=900;
+const C={ink:'#121212',mute:'#5b6670',red:'#e3120b',blue:'#1f5fc4',panel:'#e3ecf0',rule:'#d3dce1'};
+const SANS='Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif',SERIF='"Noto Serif KR",'+'Pretendard,serif';
+let fontsOk=false;
+async function fonts(){if(fontsOk)return;try{await Promise.all(['800 60px Pretendard','700 60px Pretendard','600 60px Pretendard','500 60px Pretendard','700 60px "Noto Serif KR"'].map(f=>document.fonts.load(f,'가A1')))}catch(e){}fontsOk=true}
+function T(x,t,px,py,font,col,al){x.font=font;x.fillStyle=col;x.textAlign=al||'left';x.fillText(t,px,py)}
+function wrap(x,text,maxW,font,max){
+  x.font=font;const W=s=>x.measureText(s).width;let lines=[],cur='';
+  for(const w of text.replace(/\s+/g,' ').trim().split(' ')){
+    const t=cur?cur+' '+w:w;
+    if(W(t)<=maxW){cur=t;continue}
+    if(cur)lines.push(cur);
+    if(W(w)<=maxW){cur=w;continue}
+    cur='';for(const ch of w){if(W(cur+ch)>maxW){lines.push(cur);cur=ch}else cur+=ch}
+  }
+  if(cur)lines.push(cur);
+  if(lines.length>max){lines=lines.slice(0,max);let l=lines[max-1];while(l&&W(l+'…')>maxW)l=l.slice(0,-1);lines[max-1]=l+'…'}
+  return lines;
+}
+let drawSeq=0;
+async function drawCard(){
+  const my=++drawSeq;await fonts();if(my!==drawSeq)return;
+  const x=cv.getContext('2d'),s=R.sells.find(v=>v.id===sel),amt=!!S.showAmt;
+  x.fillStyle='#fff';x.fillRect(0,0,1600,900);x.textBaseline='alphabetic';
+  T(x,'PIPELINE',1536,62,'800 38px '+SANS,C.ink,'right');
+  T(x,'Small steps, big changes',1536,100,'500 24px '+SANS,C.mute,'right');
+  const done=()=>{const u=cv.toDataURL('image/png');$('cardImg').src=u;const p=$('pvImg');if(p)p.src=u};
+  if(!s){T(x,'아직 매도 기록이 없어요',800,470,'600 48px '+SANS,C.mute,'center');done();return}
+  const col=s.pl>0?C.red:s.pl<0?C.blue:C.ink,ccol=s.cum>0?C.red:s.cum<0?C.blue:C.ink;
+  x.font='700 36px '+SANS;const tab='매매일지 #'+String(s.n).padStart(2,'0'),tw=x.measureText(tab).width+56;
+  x.fillStyle=C.red;x.fillRect(64,0,tw,96);T(x,tab,92,62,'700 36px '+SANS,'#fff');
+  T(x,dot(s.date)+' 매도 · 보유 '+s.hold+'일',64,184,'500 34px '+SANS,C.mute);
+  let fs=84;do{x.font='700 '+fs+'px '+SERIF;fs-=4}while(x.measureText(s.name).width>740&&fs>36);
+  T(x,s.name,64,280,x.font,C.ink);
+  x.fillStyle=C.ink;x.fillRect(64,308,756,3);
+  T(x,'이번 매매 수익률',64,374,'600 34px '+SANS,C.mute);
+  T(x,pct(s.ret),58,540,'800 164px '+SANS,col);
+  if(amt)T(x,'실현손익 '+sWon(s.pl),64,604,'700 40px '+SANS,col);
+  const RX=900,RW=636,ptxt=won(s.avg)+'원 → '+won(s.price)+'원';
+  T(x,'평균 매수가 → 매도가',RX,184,'500 32px '+SANS,C.mute);
+  let pf=50;do{x.font='700 '+pf+'px '+SANS;pf-=2}while(x.measureText(ptxt).width>RW&&pf>24);
+  T(x,ptxt,RX,248,x.font,C.ink);
+  x.fillStyle=C.rule;x.fillRect(RX,282,RW,2);
+  const memo=(s.memo||'').trim();
+  if(memo){T(x,'코멘트',RX,340,'600 32px '+SANS,C.mute);wrap(x,memo,RW,'500 40px '+SANS,4).forEach((ln,i)=>T(x,ln,RX,400+i*54,'500 40px '+SANS,C.ink))}
+  x.fillStyle=C.panel;x.fillRect(0,640,1600,260);
+  const cols=[[64,'누적수익률',pct(s.cumRet),ccol],[620,'승률',s.w+'승 '+s.l+'패',C.ink],[1100,'누적 매도',s.n+'회',C.ink]];
+  for(const[cx,lab,val,c]of cols){T(x,lab,cx,718,'600 34px '+SANS,C.mute);T(x,val,cx,804,'800 72px '+SANS,c)}
+  T(x,'승률 '+Math.round(s.w/(s.w+s.l)*100)+'%',620,858,'500 30px '+SANS,C.mute);
+  if(amt)T(x,'누적 '+sWon(s.cum),64,858,'600 30px '+SANS,ccol);
+  done();
+}
+function syncMemo(){
+  const t=S.trades.find(t=>t.id===sel),m=$('memo');
+  m.disabled=!t;m.value=t?(t.memo||''):'';$('memoCount').textContent=t?'('+m.value.length+'/60)':'';
+}
+$('memo').addEventListener('input',e=>{const t=S.trades.find(t=>t.id===sel);if(!t)return;t.memo=e.target.value;S.sample=false;$('memoCount').textContent='('+t.memo.length+'/60)';const r=R.sells.find(v=>v.id===sel);if(r)r.memo=t.memo;store();drawCard()});
+$('memo').addEventListener('change',()=>renderAll());
+const blob=()=>new Promise(r=>cv.toBlob(r,'image/png'));
+const dlP=Promise.resolve({save:async({filename,data})=>{const u=URL.createObjectURL(data),a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),3000)}});
+const say=(id,t)=>{$(id).textContent=t};
+
+$('savePng').addEventListener('click',async()=>{
+  const s=R.sells.find(v=>v.id===sel);if(!s){say('cardMsg','먼저 매도 기록을 넣어 주세요.');return}
+  const dl=await dlP;if(!dl){say('cardMsg','여기서는 파일 저장이 안 돼요. 카드 이미지를 길게 누르거나 우클릭해서 저장하세요.');return}
+  try{await dl.save({filename:'pipeline-매매일지-'+String(s.n).padStart(2,'0')+'-'+s.date+'.png',data:await blob()});say('cardMsg','저장했어요.')}
+  catch(e){say('cardMsg','저장이 취소됐거나 안 됐어요. 카드 이미지를 우클릭해서 저장할 수도 있어요.')}
+});
+$('copyPng').addEventListener('click',async()=>{
+  try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob()})]);say('cardMsg','복사했어요. 티스토리 글쓰기 화면에 붙여넣기 하세요.')}
+  catch(e){say('cardMsg','이 화면에서는 이미지 복사가 막혀 있어요. 카드를 우클릭해서 복사하거나 저장하세요.')}
+});
+$('pick').addEventListener('change',e=>{sel=e.target.value;aiRes=null;aiShow('');syncMemo();syncPost();drawCard();renderPost()});
+$('showAmt').addEventListener('change',e=>{S.showAmt=e.target.checked;store();drawCard()});
+
+/* ---------- blog post ---------- */
+const CAP='수수료·세금 차감 후 기준 · 투자 권유가 아닌 개인 기록입니다';
+const pad=n=>String(n).padStart(2,'0');
+function postData(){
+  const s=R.sells.find(v=>v.id===sel),t=S.trades.find(v=>v.id===sel);if(!s||!t)return null;
+  const title=`[매매일지 #${pad(s.n)}] ${s.name} 매도, ${pct(s.ret)}`;
+  const tags=[...new Set(['매매일지',s.name,...String(t.tags||'').split(/[,\n]/).map(v=>v.trim().replace(/^#/,'')).filter(Boolean)])];
+  const lines=v=>String(v||'').split(/\n+/).map(v=>v.trim()).filter(Boolean);
+  const prev=S.postPrev===false?[]:R.sells.filter(v=>v.n<s.n).slice(-3).reverse();
+  const rc=v=>v>0?'#e3120b':v<0?'#1f5fc4':'#333333';
+  let html=`<p><span style="color:#888888;font-size:13px">${esc(CAP)}</span></p>`,text=CAP+'\n';
+  for(const[h,k]of[['매매 노트','why'],['한 줄 소감','next']]){const ls=lines(t[k]);if(!ls.length)continue;html+=`<h3>${h}</h3>`+ls.map(l=>`<p>${esc(l)}</p>`).join('');text+=`\n${h}\n`+ls.join('\n')+'\n'}
+  if(prev.length){html+='<h3>지난 매매일지</h3><ul>'+prev.map(v=>`<li>#${pad(v.n)} ${esc(v.name)} 매도 <span style="color:${rc(v.ret)}">${pct(v.ret)}</span> (${dot(v.date)})</li>`).join('')+'</ul>';text+='\n지난 매매일지\n'+prev.map(v=>`#${pad(v.n)} ${v.name} 매도 ${pct(v.ret)} (${dot(v.date)})`).join('\n')}
+  return{title,tags,html,text};
+}
+function syncPost(){
+  const t=S.trades.find(v=>v.id===sel&&v.side==='sell');
+  for(const[id,k]of[['pWhy','why'],['pNext','next'],['pTags','tags']]){$(id).disabled=!t;$(id).value=t?(t[k]||''):''}
+  $('pPrev').checked=S.postPrev!==false;
+}
+function renderPost(){
+  const d=postData();
+  if(!d){$('pv').innerHTML='<p class="note">매도를 기록하면 여기에 글이 만들어져요.</p>';return}
+  $('pv').innerHTML=`<div class="pcat">주식투자 · 매매일지</div><h3 class="pt">${esc(d.title)}</h3><img id="pvImg" alt="매도 결과 카드" src="${$('cardImg').src||''}"><div class="pb">${d.html}</div><p class="ptags">${d.tags.map(v=>'#'+esc(v)).join(' ')}</p>`;
+}
+for(const[id,k]of[['pWhy','why'],['pNext','next'],['pTags','tags']])$(id).addEventListener('input',e=>{const t=S.trades.find(v=>v.id===sel);if(!t)return;t[k]=e.target.value;S.sample=false;store();renderPost()});
+$('pPrev').addEventListener('change',e=>{S.postPrev=e.target.checked;store();renderPost()});
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){return false}}
+async function copyImg(){try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob()})]);return true}catch(e){return false}}
+const fail='이 화면에서는 복사가 막혀 있어요. 오른쪽 미리보기를 드래그해서 복사하거나, 카드는 우클릭으로 저장하세요.';
+$('cTitle').addEventListener('click',async()=>{const d=postData();if(!d)return;say('postMsg',await copyText(d.title)?'제목을 복사했어요. 티스토리 제목 칸에 붙여넣으세요.':fail)});
+$('cImg').addEventListener('click',async()=>{if(!postData())return;say('postMsg',await copyImg()?'카드 이미지를 복사했어요. 본문 맨 위에 붙여넣으세요.':fail)});
+$('cBody').addEventListener('click',async()=>{const d=postData();if(!d)return;let ok=false;
+  try{await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([d.html],{type:'text/html'}),'text/plain':new Blob([d.text],{type:'text/plain'})})]);ok=true}catch(e){ok=await copyText(d.text)&&'plain'}
+  say('postMsg',ok===true?'본문을 복사했어요. 카드 이미지 아래에 붙여넣으세요.':ok?'서식 없이 글자만 복사됐어요. 붙여넣은 뒤 소제목만 정리해 주세요.':fail)});
+$('cTags').addEventListener('click',async()=>{const d=postData();if(!d)return;say('postMsg',await copyText(d.tags.join(','))?'태그를 복사했어요. 티스토리 태그 칸에 붙여넣으세요.':fail)});
+
+/* ---------- AI polish (Render 서버 경유) ---------- */
+const AI_URL='https://mulltagi-server.onrender.com/journal/polish';
+const AIKEY='pipeline-journal-aikey';
+const getKey=()=>{try{return localStorage.getItem(AIKEY)||''}catch(e){return ''}};
+const setKey=v=>{try{v?localStorage.setItem(AIKEY,v):localStorage.removeItem(AIKEY)}catch(e){}};
+let aiCtl=null,aiRes=null;
+const FIELDS=[['note','why','매매 노트'],['line','next','한 줄 소감'],['memo','memo','카드 코멘트']];
+function aiShow(html){const b=$('aiBox');b.hidden=!html;b.innerHTML=html||''}
+function aiKeyForm(msg){aiShow(`<div class="f"><b>AI 비밀번호</b><p class="new" style="font-size:14px">${esc(msg||'Render 서버에 넣어 둔 JOURNAL_KEY 값을 입력하세요. 이 브라우저에만 저장돼요.')}</p></div><div class="row"><input id="aiKey" type="password" autocomplete="off" style="flex:1;min-width:160px"><button class="sm pri" id="aiKeySave">저장 후 다듬기</button><button class="sm" id="aiClose">닫기</button></div>`)}
+function aiRender(){
+  const r=aiRes;if(!r)return aiShow('');
+  const items=FIELDS.filter(([k])=>r.out[k]&&r.out[k]!==r.src[k]).map(([k,,lab])=>`<div class="f"><b>${lab}</b>${r.src[k]?`<p class="old">${esc(r.src[k])}</p>`:''}<p class="new">${esc(r.out[k])}</p></div>`).join('');
+  aiShow((items||'<p class="new">고칠 곳이 거의 없어요. 지금 글 그대로 좋아요.</p>')+`<div class="row">${items?'<button class="sm pri" id="aiApply">적용</button>':''}<button class="sm" id="aiAgain">다시 다듬기</button><button class="sm" id="aiClose">닫기</button></div>`);
+}
+async function aiRun(){
+  const t=S.trades.find(v=>v.id===sel),s=R.sells.find(v=>v.id===sel);if(!t||!s)return;
+  const src={note:(t.why||'').trim(),line:(t.next||'').trim(),memo:(t.memo||'').trim()};
+  if(!src.note&&!src.line&&!src.memo){say('postMsg','먼저 매매 노트나 한 줄 소감을 적어 주세요.');return}
+  const key=getKey();if(!key)return aiKeyForm();
+  aiCtl=new AbortController();aiShow('<p class="new">다듬는 중…</p><div class="row"><button class="sm" id="aiStop">멈추기</button></div>');$('aiBtn').disabled=true;
+  try{
+    const r=await fetch(AI_URL,{method:'POST',signal:aiCtl.signal,headers:{'content-type':'application/json','x-journal-key':key},
+      body:JSON.stringify({src,tone:$('aiTone').value,ctx:{name:s.name,date:dot(s.date),ret:pct(s.ret),hold:s.hold}})});
+    if(r.status===401){setKey('');aiKeyForm('비밀번호가 맞지 않아요. 다시 입력해 주세요.');return}
+    if(r.status===429){aiShow('');say('postMsg','요청이 많아요. 1분쯤 뒤에 다시 눌러 주세요.');return}
+    if(!r.ok)throw 0;
+    const o=await r.json(),g=k=>typeof o?.[k]==='string'?o[k].trim():'';
+    aiRes={id:t.id,src,out:{note:g('note'),line:g('line').slice(0,100),memo:g('memo').slice(0,60)}};aiRender();
+  }catch(e){aiRes=null;aiShow('');if(!(e&&e.name==='AbortError'))say('postMsg','AI 서버에 연결하지 못했어요. 잠시 뒤 다시 눌러 주세요.')}
+  finally{$('aiBtn').disabled=false}
+}
+$('aiBtn').addEventListener('click',aiRun);
+$('aiBox').addEventListener('click',e=>{
+  const id=e.target.id;
+  if(id==='aiStop'&&aiCtl)aiCtl.abort();
+  if(id==='aiClose'){aiRes=null;aiShow('')}
+  if(id==='aiAgain')aiRun();
+  if(id==='aiKeySave'){const v=$('aiKey').value.trim();if(v){setKey(v);aiRun()}}
+  if(id==='aiApply'&&aiRes){const t=S.trades.find(v=>v.id===aiRes.id);if(t){for(const[k,f]of FIELDS)if(aiRes.out[k])t[f]=aiRes.out[k];S.sample=false}aiRes=null;aiShow('');renderAll();say('postMsg','다듬은 글을 적용했어요. 마음에 안 들면 칸에서 직접 고치면 돼요.')}
+});
+$('aiBox').addEventListener('keydown',e=>{if(e.target.id==='aiKey'&&e.key==='Enter'){e.preventDefault();$('aiKeySave').click()}});
+
+/* ---------- form ---------- */
+$('fDate').value=today();$('dDate').value=today();
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{side=b.dataset.s;document.querySelectorAll('.seg button').forEach(o=>o.setAttribute('aria-pressed',o===b))}));
+$('tf').addEventListener('submit',e=>{
+  e.preventDefault();
+  const date=$('fDate').value,name=$('fName').value.trim(),price=num($('fPrice').value),qty=Math.floor(num($('fQty').value));
+  if(!date||!name||!(price>0)||!(qty>0)){say('formMsg','날짜, 종목, 단가, 수량을 모두 넣어 주세요.');return}
+  if(side==='sell'){const h=compute().holds.find(h=>h.name===name);if(!h||h.qty<qty){say('formMsg',name+' 보유 수량이 '+(h?h.qty:0)+'주라서 '+qty+'주를 팔 수 없어요.');return}}
+  const memo=$('fMemo').value.trim(),id=uid();S.trades.push(memo?{id,date,name,side,price,qty,memo}:{id,date,name,side,price,qty});$('fMemo').value='';S.sample=false;
+  if(side==='sell')sel=id;
+  $('fPrice').value='';$('fQty').value='';renderAll();
+  say('formMsg',side==='sell'?'매도 기록 완료. 위에 새 카드가 만들어졌어요.':'매수 기록 완료.');
+});
+$('rows').addEventListener('click',e=>{
+  const c=e.target.closest('[data-card]'),d=e.target.closest('[data-del]');
+  if(c){sel=c.dataset.card;renderAll();window.scrollTo({top:0,behavior:'smooth'})}
+  if(d){const i=S.trades.findIndex(t=>t.id===d.dataset.del);if(i<0)return;undoData={i,t:S.trades[i]};S.trades.splice(i,1);
+    $('undoTxt').textContent=undoData.t.name+' '+(undoData.t.side==='buy'?'매수':'매도')+' 기록을 지웠어요.';$('undo').classList.add('on');renderAll()}
+});
+$('undoBtn').addEventListener('click',()=>{if(!undoData)return;S.trades.splice(undoData.i,0,undoData.t);undoData=null;$('undo').classList.remove('on');renderAll()});
+
+/* ---------- deposits & fees ---------- */
+$('df').addEventListener('submit',e=>{
+  e.preventDefault();const date=$('dDate').value,amount=Math.round(num($('dAmt').value));
+  if(!date||!(amount>0)){say('depMsg','입금일과 금액을 넣어 주세요.');return}
+  S.deposits.push({id:uid(),date,amount});S.sample=false;$('dAmt').value='';say('depMsg','원금을 추가했어요.');renderAll();
+});
+$('deps').addEventListener('click',e=>{const b=e.target.closest('[data-dep]');if(!b)return;S.deposits=S.deposits.filter(d=>d.id!==b.dataset.dep);renderAll()});
+for(const[k,id]of[['buy','feeBuy'],['sell','feeSell'],['tax','feeTax']])$(id).addEventListener('change',e=>{const v=parseFloat(e.target.value);if(v>=0&&v<100){S.fees[k]=v;renderAll()}else e.target.value=S.fees[k]});
+
+/* ---------- backup ---------- */
+$('exp').addEventListener('click',async()=>{
+  const txt=JSON.stringify(S,null,1),dl=await dlP;
+  if(dl){try{await dl.save({filename:'pipeline-매매일지-'+today()+'.json',data:new Blob([txt],{type:'application/json'})});say('bakMsg','내보냈어요.');return}catch(e){}}
+  $('jsonOut').hidden=false;$('jsonOut').value=txt;$('jsonOut').select();say('bakMsg','파일 저장이 안 돼서 아래에 내용을 띄웠어요. 전체 복사해서 메모장 등에 보관하세요.');
+});
+$('impBtn').addEventListener('click',()=>$('imp').click());
+$('imp').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{const o=JSON.parse(await f.text());if(!valid(o))throw 0;S=o;sel=null;renderAll();say('bakMsg','불러왔어요.')}catch(err){say('bakMsg','매매일지 JSON 파일이 아니에요.')}
+  e.target.value='';
+});
+$('reset').addEventListener('click',()=>{S=clone(SAMPLE);sel=null;renderAll();say('bakMsg','샘플 데이터로 되돌렸어요.')});
+$('wipe').addEventListener('click',()=>{
+  if(Date.now()-wipeArm>4000){wipeArm=Date.now();$('wipe').textContent='한 번 더 누르면 전부 지워요';setTimeout(()=>{$('wipe').textContent='모두 지우기'},4000);return}
+  S={sample:false,showAmt:false,fees:clone(S.fees),deposits:[],trades:[]};sel=null;wipeArm=0;$('wipe').textContent='모두 지우기';renderAll();say('bakMsg','모두 지웠어요. 원금부터 넣고 시작하세요.');
+});
+
+renderAll();
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{fontsOk=false;drawCard()});
+}
+</script>
+</body>
+</html>
