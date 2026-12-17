@@ -14,6 +14,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#eef2f4);--mute:light-dark(#5b6670,#9aa8b1);--panel:light-dark(#e3ecf0,#1a2830);--rule:light-dark(#d3dce1,#2b3b45);--red:light-dark(#e3120b,#ff5d52);--blue:light-dark(#1f5fc4,#79a7ff);--slate:light-dark(#2e6f8e,#86bdd6);--field:light-dark(#fff,#0c1418)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;overflow-x:clip}
 h1,h2{font-family:"Noto Serif KR",Pretendard,serif;font-weight:700;line-height:1.1;margin:0}
 h2{font-size:clamp(22px,3vw,28px);margin-bottom:6px}
@@ -106,6 +107,10 @@ td.n,th.n{text-align:end}
 .aibox .f b{display:block;font-size:13px;color:var(--mute)}
 .aibox .old{color:var(--mute);text-decoration:line-through;font-size:14px;white-space:pre-wrap;margin:2px 0}
 .aibox .new{white-space:pre-wrap;margin:0}
+.pstat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;background:var(--panel);padding:14px 16px;margin-bottom:18px}
+.pstat span{display:block;font-size:12px;color:var(--mute);font-weight:600}
+.pstat b{display:block;font-size:clamp(22px,3vw,30px);line-height:1.2;font-variant-numeric:tabular-nums}
+.pstat p{grid-column:1/-1;margin:0;font-size:12px;color:var(--mute)}
 .pv{border:1px solid var(--rule);padding:clamp(16px,3vw,32px);background:var(--field)}
 .pv .pcat{color:var(--red);font-size:14px;font-weight:700}
 .pv .pt{font:700 clamp(20px,2.6vw,26px)/1.35 Pretendard,sans-serif;margin:4px 0 18px}
@@ -118,6 +123,7 @@ td.n,th.n{text-align:end}
   <p class="sub">위에서 고른 매도로 글을 만들어요. 쓰는 대로 미리보기에 반영되고 이 브라우저에 저장돼요.</p>
   <div class="post">
     <div>
+      <div class="pstat" id="pStat" hidden></div>
       <div class="opts" style="margin-top:0">
         <div><label for="pWhy">매매 노트</label><textarea id="pWhy" placeholder="이번 매매 메모. 비워 두면 글에서 빠져요."></textarea></div>
         <div><label for="pNext">한 줄 소감</label><input id="pNext" maxlength="100" placeholder="예: 분할 매도는 역시 마음이 편하다"></div>
@@ -149,10 +155,6 @@ td.n,th.n{text-align:end}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:700}
 .seg button[data-s=sell][aria-pressed=true]{background:var(--blue);color:#fff}
 .seg button[data-s=buy][aria-pressed=true]{background:var(--red);color:#fff}
-.hpick{margin-top:12px}
-.hpick[hidden]{display:none}
-.hpick .row{flex-wrap:wrap;gap:8px;margin-top:6px}
-.hpick button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
 </style>
 <section class="wrap" id="add">
   <h2>매매 입력</h2>
@@ -166,7 +168,6 @@ td.n,th.n{text-align:end}
     <div style="grid-column:span 2"><label for="fMemo">코멘트(선택, 매도 시 카드에 표시)</label><input id="fMemo" maxlength="60" placeholder="한두 줄 메모"></div>
     <div><button class="pri" type="submit" style="width:100%">추가</button></div>
   </form>
-  <div class="hpick" id="hpick" hidden><span class="note">보유 종목 — 누르면 종목과 수량(전부)이 채워져요. 일부만 팔면 수량만 고치세요.</span><div class="row" id="hpickList"></div></div>
   <div class="msg" id="formMsg"></div>
 </section>
 
@@ -181,13 +182,30 @@ td.n,th.n{text-align:end}
   <h2>매매 내역</h2>
   <p class="sub">매도 줄의 '카드'를 누르면 위 카드가 그 매매로 바뀌어요.</p>
   <div class="undo" id="undo"><span id="undoTxt"></span><button class="sm" id="undoBtn">되돌리기</button></div>
-  <table class="stack"><thead><tr><th>날짜</th><th>종목</th><th>구분</th><th class="n">단가</th><th class="n">수량</th><th class="n">손익</th><th class="n">수익률</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+  <table class="stack"><thead><tr><th>날짜</th><th>종목</th><th>구분</th><th class="n">단가</th><th class="n">수량</th><th class="n">손익</th><th class="n">수익률</th><th class="n">누적수익률</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+</section>
+
+<style>
+.flow{display:grid;gap:6px;max-width:900px}
+.flow .fr{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 5.5em;gap:12px;align-items:center;font-size:14px}
+.flow .fl{color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.flow .fl b{color:var(--ink);font-weight:600}
+.flow .tr{position:relative;height:22px;background:var(--panel)}
+.flow .zero{position:absolute;top:0;bottom:0;width:2px;background:var(--ink)}
+.flow .bar{position:absolute;top:3px;bottom:3px}
+.flow .fv{text-align:end;font-weight:700;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.flow .fr{grid-template-columns:minmax(0,7.5em) minmax(0,1fr) 5em;gap:8px;font-size:13px}}
+</style>
+<section class="wrap" id="flow">
+  <h2>누적수익률 흐름</h2>
+  <p class="sub">매도할 때마다 누적수익률(그 시점까지 넣은 원금 대비)이 어떻게 변했는지예요. 추가 입금한 날 이후로는 분모가 커져서 같은 이익도 작게 잡혀요.</p>
+  <div class="flow" id="flowBox"></div>
 </section>
 
 <section class="wrap" id="hold">
   <h2>보유 중</h2>
   <p class="sub">아직 팔지 않은 종목이에요. 이 부분도 카드에는 들어가지 않아요.</p>
-  <table class="stack"><thead><tr><th>종목</th><th class="n">수량</th><th class="n">평균단가</th><th class="n">매입금액</th><th>보유 시작</th><th></th></tr></thead><tbody id="holds"></tbody></table>
+  <table class="stack"><thead><tr><th>종목</th><th class="n">수량</th><th class="n">평균단가</th><th class="n">매입금액</th><th>보유 시작</th></tr></thead><tbody id="holds"></tbody></table>
 </section>
 
 <style>
@@ -311,9 +329,9 @@ function renderAll(){
   $('pick').innerHTML=R.sells.length?R.sells.slice().reverse().map(s=>`<option value="${esc(s.id)}"${s.id===sel?' selected':''}>#${String(s.n).padStart(2,'0')} ${esc(s.name)} · ${dot(s.date)} · ${pct(s.ret)}</option>`).join(''):'<option>아직 매도 기록이 없어요</option>';
   syncMemo();syncPost();
   $('names').innerHTML=[...new Set(S.trades.map(t=>t.name))].map(n=>`<option value="${esc(n)}">`).join('');
-  $('rows').innerHTML=R.rows.slice().reverse().map(r=>`<tr><td>${dot(r.date)}</td><td><b>${esc(r.name)}</b>${r.memo?`<br><span class="note">${esc(r.memo)}</span>`:''}</td><td><span class="tag ${r.side==='buy'?'b':'s'}">${r.side==='buy'?'매수':'매도'}</span></td><td class="n">${won(r.price)}</td><td class="n">${won(r.qty)}</td><td class="n ${r.pl!=null?cls(r.pl):''}">${r.err?`<span class="err">${esc(r.err)}</span>`:r.pl!=null?sWon(r.pl):''}</td><td class="n ${r.ret!=null?cls(r.ret):''}">${r.ret!=null?pct(r.ret):''}</td><td class="n"><span class="row" style="justify-content:flex-end">${r.n?`<button class="sm" data-card="${esc(r.id)}">카드</button>`:''}<button class="sm" data-del="${esc(r.id)}" aria-label="삭제">삭제</button></span></td></tr>`).join('')||'<tr><td colspan="8" class="note">위에서 첫 매매를 입력해 보세요.</td></tr>';
-  $('holds').innerHTML=R.holds.map(h=>`<tr><td><b>${esc(h.name)}</b></td><td class="n">${won(h.qty)}</td><td class="n">${won(h.avg)}</td><td class="n">${won(h.avg*h.qty)}</td><td>${dot(h.open)}</td><td class="n"><button class="sm" data-sellh="${esc(h.name)}">매도</button></td></tr>`).join('')||'<tr><td colspan="6" class="note">보유 중인 종목이 없어요.</td></tr>';
-  renderHoldPick();
+  $('rows').innerHTML=R.rows.slice().reverse().map(r=>`<tr><td>${dot(r.date)}</td><td><b>${esc(r.name)}</b>${r.memo?`<br><span class="note">${esc(r.memo)}</span>`:''}</td><td><span class="tag ${r.side==='buy'?'b':'s'}">${r.side==='buy'?'매수':'매도'}</span></td><td class="n">${won(r.price)}</td><td class="n">${won(r.qty)}</td><td class="n ${r.pl!=null?cls(r.pl):''}">${r.err?`<span class="err">${esc(r.err)}</span>`:r.pl!=null?sWon(r.pl):''}</td><td class="n ${r.ret!=null?cls(r.ret):''}">${r.ret!=null?pct(r.ret):''}</td><td class="n ${r.cumRet!=null?cls(r.cumRet):''}">${r.cumRet!=null?pct(r.cumRet):''}</td><td class="n"><span class="row" style="justify-content:flex-end">${r.n?`<button class="sm" data-card="${esc(r.id)}">카드</button>`:''}<button class="sm" data-del="${esc(r.id)}" aria-label="삭제">삭제</button></span></td></tr>`).join('')||'<tr><td colspan="9" class="note">위에서 첫 매매를 입력해 보세요.</td></tr>';
+  $('holds').innerHTML=R.holds.map(h=>`<tr><td><b>${esc(h.name)}</b></td><td class="n">${won(h.qty)}</td><td class="n">${won(h.avg)}</td><td class="n">${won(h.avg*h.qty)}</td><td>${dot(h.open)}</td></tr>`).join('')||'<tr><td colspan="5" class="note">보유 중인 종목이 없어요.</td></tr>';
+  renderFlow();
   $('deps').innerHTML=S.deposits.slice().sort((a,b)=>a.date<b.date?-1:1).map(d=>`<tr><td>${dot(d.date)}</td><td class="n">${won(d.amount)}원</td><td class="n"><button class="sm" data-dep="${esc(d.id)}">삭제</button></td></tr>`).join('')||'<tr><td colspan="3" class="note">원금을 넣어야 누적수익률이 계산돼요.</td></tr>';
   $('feeBuy').value=S.fees.buy;$('feeSell').value=S.fees.sell;$('feeTax').value=S.fees.tax;
   drawCard();renderPost();
@@ -416,6 +434,7 @@ function syncPost(){
   $('pPrev').checked=S.postPrev!==false;
 }
 function renderPost(){
+  renderStat();
   const d=postData();
   if(!d){$('pv').innerHTML='<p class="note">매도를 기록하면 여기에 글이 만들어져요.</p>';return}
   $('pv').innerHTML=`<div class="pcat">주식투자 · 매매일지</div><h3 class="pt">${esc(d.title)}</h3><img id="pvImg" alt="매도 결과 카드" src="${$('cardImg').src||''}"><div class="pb">${d.html}</div><p class="ptags">${d.tags.map(v=>'#'+esc(v)).join(' ')}</p>`;
@@ -474,24 +493,24 @@ $('aiBox').addEventListener('click',e=>{
 });
 $('aiBox').addEventListener('keydown',e=>{if(e.target.id==='aiKey'&&e.key==='Enter'){e.preventDefault();$('aiKeySave').click()}});
 
+/* ---------- 누적수익률 흐름 ---------- */
+function renderFlow(){
+  const ss=R.sells;
+  if(!ss.length){$('flowBox').innerHTML='<p class="note">매도 기록이 생기면 여기에 쌓여요.</p>';return}
+  const mx=Math.max(...ss.map(s=>Math.abs(s.cumRet)),1e-9),neg=ss.some(s=>s.cumRet<0),z=neg?50:0,span=neg?50:100;
+  $('flowBox').innerHTML=ss.map(s=>{const w=Math.abs(s.cumRet)/mx*span,c=s.cumRet>0?'var(--red)':s.cumRet<0?'var(--blue)':'var(--mute)',pos=s.cumRet<0?`right:${100-z}%`:`left:${z}%`;
+    return `<div class="fr"><span class="fl">#${String(s.n).padStart(2,'0')} <b>${esc(s.name)}</b> ${dot(s.date).slice(5)}</span><span class="tr"><span class="bar" style="${pos};width:${w.toFixed(2)}%;background:${c}"></span><span class="zero" style="left:${z}%"></span></span><span class="fv ${cls(s.cumRet)}">${pct(s.cumRet)}</span></div>`}).join('');
+}
+function renderStat(){
+  const s=R.sells.find(v=>v.id===sel);
+  if(!s){$('pStat').innerHTML='';$('pStat').hidden=true;return}
+  $('pStat').hidden=false;
+  $('pStat').innerHTML=`<div><span>이번 수익률</span><b class="${cls(s.ret)}">${pct(s.ret)}</b></div><div><span>누적수익률</span><b class="${cls(s.cumRet)}">${pct(s.cumRet)}</b></div><p>#${String(s.n).padStart(2,'0')} ${esc(s.name)} 매도 시점 기준 · 글 쓸 때 참고용이에요</p>`;
+}
+
 /* ---------- form ---------- */
 $('fDate').value=today();$('dDate').value=today();
-function setSide(s){side=s;document.querySelectorAll('.seg button').forEach(o=>o.setAttribute('aria-pressed',o.dataset.s===s));renderHoldPick()}
-document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>setSide(b.dataset.s)));
-/* 매도일 때 보유 종목을 눌러서 고르기 — 종목명과 보유 수량 전부를 채우고 단가 칸으로 */
-function renderHoldPick(){
-  const box=$('hpick');if(!box||!R)return;
-  box.hidden=side!=='sell';if(side!=='sell')return;
-  const cur=$('fName').value.trim();
-  $('hpickList').innerHTML=R.holds.length?R.holds.map(h=>`<button type="button" class="sm" data-pickh="${esc(h.name)}" aria-pressed="${h.name===cur}">${esc(h.name)} · ${won(h.qty)}주 · 평단 ${won(h.avg)}원</button>`).join(''):'<span class="note">보유 중인 종목이 없어요. 먼저 매수를 기록하세요.</span>';
-}
-function pickHold(name){
-  const h=R&&R.holds.find(x=>x.name===name);if(!h)return;
-  $('fName').value=h.name;$('fQty').value=h.qty;renderHoldPick();$('fPrice').focus();
-}
-$('hpickList').addEventListener('click',e=>{const b=e.target.closest('[data-pickh]');if(b)pickHold(b.dataset.pickh)});
-$('holds').addEventListener('click',e=>{const b=e.target.closest('[data-sellh]');if(!b)return;setSide('sell');pickHold(b.dataset.sellh);$('add').scrollIntoView({behavior:'smooth',block:'start'})});
-$('fName').addEventListener('input',renderHoldPick);
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{side=b.dataset.s;document.querySelectorAll('.seg button').forEach(o=>o.setAttribute('aria-pressed',o===b))}));
 $('tf').addEventListener('submit',e=>{
   e.preventDefault();
   const date=$('fDate').value,name=$('fName').value.trim(),price=num($('fPrice').value),qty=Math.floor(num($('fQty').value));
