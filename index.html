@@ -75,7 +75,7 @@ td.n,th.n{text-align:end}
         <div class="k">
           <div><span>누적 실현손익</span><b id="kPl"></b></div>
           <div><span>누적수익률 (원금 대비)</span><b id="kRet"></b></div>
-          <div><span>투입 원금</span><b id="kPrin"></b></div>
+          <div><span>순투입 원금 (입금−출금)</span><b id="kPrin"></b></div>
           <div><span>승률</span><b id="kWin"></b></div>
         </div>
       </div>
@@ -221,14 +221,16 @@ td.n,th.n{text-align:end}
 </style>
 <section class="wrap" id="set">
   <h2>원금과 비용</h2>
-  <p class="sub">누적수익률 = 누적 실현손익 ÷ 그 매도일까지 넣은 원금. 추가 입금하면 여기에 날짜와 함께 넣어 주세요.</p>
+  <p class="sub">누적수익률 = 누적 실현손익 ÷ 그 매도일까지의 순입금(입금 − 출금). 증권사 계좌에 돈을 넣거나 뺄 때마다 날짜와 함께 기록해 주세요.</p>
+  <style>.tag.in{background:var(--slate)}.tag.out{background:var(--mute)}</style>
   <div class="two">
     <div>
-      <table class="stack"><thead><tr><th>입금일</th><th class="n">금액</th><th></th></tr></thead><tbody id="deps"></tbody></table>
+      <table class="stack"><thead><tr><th>날짜</th><th>구분</th><th class="n">금액</th><th></th></tr></thead><tbody id="deps"></tbody></table>
       <form id="df" class="mini" style="margin-top:12px" novalidate>
-        <div><label for="dDate">입금일</label><input type="date" id="dDate"></div>
+        <div><label for="dDate">날짜</label><input type="date" id="dDate"></div>
+        <div><label>구분</label><div class="seg" id="depSeg" role="group" aria-label="입금 또는 출금"><button type="button" data-k="in" aria-pressed="true">입금</button><button type="button" data-k="out" aria-pressed="false">출금</button></div></div>
         <div><label for="dAmt">금액(원)</label><input id="dAmt" inputmode="numeric" placeholder="0"></div>
-        <div><button type="submit" style="width:100%">원금 추가</button></div>
+        <div><button type="submit" style="width:100%">기록</button></div>
       </form>
       <div class="msg" id="depMsg"></div>
     </div>
@@ -314,7 +316,7 @@ function compute(){
       p.fee-=bf;p.qty-=t.qty;if(p.qty===0){p.avg=0;p.fee=0}
       cum+=pl;pl>0?w++:l++;
       const prin=S.deposits.filter(d=>d.date<=t.date).reduce((s,d)=>s+d.amount,0);
-      Object.assign(r,{n:sells.length+1,avg,pl,ret,hold,cum,cumRet:prin?cum/prin:0,w,l});sells.push(r);
+      Object.assign(r,{n:sells.length+1,avg,pl,ret,hold,cum,cumRet:prin>0?cum/prin:0,w,l});sells.push(r);
     }
     rows.push(r);
   }
@@ -326,7 +328,7 @@ function compute(){
 function renderAll(){
   R=compute();store();
   $('kPl').textContent=sWon(R.cum);$('kPl').className=cls(R.cum);
-  const cr=R.prin?R.cum/R.prin:0;$('kRet').textContent=pct(cr);$('kRet').className=cls(cr);
+  const cr=R.prin>0?R.cum/R.prin:0;$('kRet').textContent=pct(cr);$('kRet').className=cls(cr);
   $('kPrin').textContent=won(R.prin)+'원';
   $('kWin').textContent=R.w+R.l?R.w+'승 '+R.l+'패':'-';
   $('sampleNote').hidden=!S.sample;
@@ -339,7 +341,7 @@ function renderAll(){
   $('holds').innerHTML=R.holds.map(h=>`<tr><td><b>${esc(h.name)}</b></td><td class="n">${won(h.qty)}</td><td class="n">${won(h.avg)}</td><td class="n">${won(h.avg*h.qty)}</td><td>${dot(h.open)}</td><td class="hm"><input class="hmemo" data-hm="${esc(h.name)}" maxlength="200" placeholder="목표가, 손절가, 산 이유…" value="${esc((S.holdMemo||{})[h.name]||'')}" aria-label="${esc(h.name)} 메모"></td><td class="n"><button class="sm" data-sellh="${esc(h.name)}">매도</button></td></tr>`).join('')||'<tr><td colspan="7" class="note">보유 중인 종목이 없어요.</td></tr>';
   renderFlow();
   renderHoldPick();
-  $('deps').innerHTML=S.deposits.slice().sort((a,b)=>a.date<b.date?-1:1).map(d=>`<tr><td>${dot(d.date)}</td><td class="n">${won(d.amount)}원</td><td class="n"><button class="sm" data-dep="${esc(d.id)}">삭제</button></td></tr>`).join('')||'<tr><td colspan="3" class="note">원금을 넣어야 누적수익률이 계산돼요.</td></tr>';
+  $('deps').innerHTML=S.deposits.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0).map(d=>{const o=d.amount<0;return `<tr><td>${dot(d.date)}</td><td><span class="tag ${o?'out':'in'}">${o?'출금':'입금'}</span></td><td class="n">${o?'−':''}${won(Math.abs(d.amount))}원</td><td class="n"><button class="sm" data-dep="${esc(d.id)}">삭제</button></td></tr>`}).join('')||'<tr><td colspan="4" class="note">원금을 넣어야 누적수익률이 계산돼요.</td></tr>';
   $('feeBuy').value=S.fees.buy;$('feeSell').value=S.fees.sell;$('feeTax').value=S.fees.tax;
   drawCard();renderPost();
 }
@@ -554,10 +556,17 @@ $('rows').addEventListener('click',e=>{
 $('undoBtn').addEventListener('click',()=>{if(!undoData)return;S.trades.splice(undoData.i,0,undoData.t);undoData=null;$('undo').classList.remove('on');renderAll()});
 
 /* ---------- deposits & fees ---------- */
+/* 입금은 +, 출금은 − 금액으로 같은 목록에 저장. 순입금이 0 이하가 되면 누적수익률을 못 구하니 막음 */
+let depKind='in';
+document.querySelectorAll('#depSeg button').forEach(b=>b.addEventListener('click',()=>{depKind=b.dataset.k;document.querySelectorAll('#depSeg button').forEach(o=>o.setAttribute('aria-pressed',o===b))}));
 $('df').addEventListener('submit',e=>{
-  e.preventDefault();const date=$('dDate').value,amount=Math.round(num($('dAmt').value));
-  if(!date||!(amount>0)){say('depMsg','입금일과 금액을 넣어 주세요.');return}
-  S.deposits.push({id:uid(),date,amount});S.sample=false;$('dAmt').value='';say('depMsg','원금을 추가했어요.');renderAll();
+  e.preventDefault();const date=$('dDate').value,amt=Math.round(num($('dAmt').value));
+  if(!date||!(amt>0)){say('depMsg','날짜와 금액을 넣어 주세요.');return}
+  const amount=depKind==='out'?-amt:amt;
+  if(amount<0){const net=S.deposits.filter(d=>d.date<=date).reduce((s,d)=>s+d.amount,0);
+    if(net+amount<=0){say('depMsg','그날까지 넣은 원금('+won(net)+'원)보다 많이 뺄 수는 없어요.');return}}
+  S.deposits.push({id:uid(),date,amount});S.sample=false;$('dAmt').value='';
+  say('depMsg',amount<0?'출금을 기록했어요.':'입금을 기록했어요.');renderAll();
 });
 $('deps').addEventListener('click',e=>{const b=e.target.closest('[data-dep]');if(!b)return;S.deposits=S.deposits.filter(d=>d.id!==b.dataset.dep);renderAll()});
 for(const[k,id]of[['buy','feeBuy'],['sell','feeSell'],['tax','feeTax']])$(id).addEventListener('change',e=>{const v=parseFloat(e.target.value);if(v>=0&&v<100){S.fees[k]=v;renderAll()}else e.target.value=S.fees[k]});
