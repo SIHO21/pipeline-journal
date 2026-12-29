@@ -71,7 +71,7 @@ td.n,th.n{text-align:end}
     </div>
     <div>
       <div class="priv">
-        <p class="lock">나만 보는 숫자 · 카드에는 안 들어가요</p>
+        <p class="lock" id="lockTxt">나만 보는 숫자 · 카드에는 안 들어가요</p>
         <div class="k">
           <div><span>누적 실현손익</span><b id="kPl"></b></div>
           <div><span>누적수익률 (원금 대비)</span><b id="kRet"></b></div>
@@ -199,6 +199,7 @@ td.n,th.n{text-align:end}
 .flow .zero{position:absolute;top:0;bottom:0;width:2px;background:var(--ink)}
 .flow .bar{position:absolute;top:3px;bottom:3px}
 .flow .fv{text-align:end;font-weight:700;font-variant-numeric:tabular-nums}
+.flow .fsep{margin:10px 0 2px;padding-top:8px;border-top:2px solid var(--ink);font-size:13px;font-weight:700;color:var(--slate)}
 @media(max-width:600px){.flow .fr{grid-template-columns:minmax(0,7.5em) minmax(0,1fr) 5em;gap:8px;font-size:13px}}
 </style>
 <section class="wrap" id="flow">
@@ -241,6 +242,28 @@ td.n,th.n{text-align:end}
         <div><label for="feeTax">매도 세금(%)</label><input id="feeTax" inputmode="decimal"></div>
       </div>
       <p class="note">처음 값은 예시예요. 쓰는 증권사 수수료와 현재 증권거래세율로 바꿔 주세요. 바꾸면 지난 기록도 다시 계산돼요.</p>
+    </div>
+  </div>
+  <style>
+  .reset{margin-top:28px;padding-top:24px;border-top:1px solid var(--rule)}
+  .reset h3{font:700 20px/1.2 "Noto Serif KR",Pretendard,serif;margin:0 0 6px}
+  .rbal{background:var(--panel);padding:14px 16px;margin:12px 0;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline}
+  .rbal b{font-size:clamp(22px,3vw,28px);font-variant-numeric:tabular-nums}
+  .rbal span{font-size:13px;color:var(--mute)}
+  #rf{max-width:640px}
+  </style>
+  <div class="reset" id="seedReset">
+    <h3>시드 리셋</h3>
+    <p class="note" style="margin:0">수익이 쌓이면 일부를 빼고, 남은 돈을 새 시드로 다시 시작해요. 리셋한 다음 날부터 누적수익률·승률이 새 시즌으로 다시 계산되고, 매매일지 번호(#)는 그대로 이어져요. 리셋한 날 판 매매는 이전 시즌에 들어가요.</p>
+    <div class="rbal" id="rBal"></div>
+    <form id="rf" class="mini" novalidate>
+      <div><label for="rDate">리셋 날짜</label><input type="date" id="rDate"></div>
+      <div><label for="rSeed">새 시드(원)</label><input id="rSeed" inputmode="numeric" placeholder="0"></div>
+      <div><button type="submit" class="pri" style="width:100%">시드 리셋</button></div>
+    </form>
+    <div class="msg" id="rMsg"></div>
+    <div id="seasonWrap" hidden>
+      <table class="stack" style="margin-top:12px"><thead><tr><th>시즌</th><th>기간</th><th class="n">순입금</th><th class="n">실현손익</th><th class="n">수익률</th><th>승률</th><th class="n">인출</th><th class="n">다음 시드</th><th></th></tr></thead><tbody id="seasons"></tbody></table>
     </div>
   </div>
 </section>
@@ -300,8 +323,13 @@ function valid(o){return o&&Array.isArray(o.trades)&&Array.isArray(o.deposits)&&
 let S=load();if(!valid(S)||S.sample)S=clone(SAMPLE);
 let sel=null,side='buy',R=null,undoData=null,wipeArm=0;
 
+/* 시드 리셋: 리셋한 날 '다음 날'부터의 매도·입출금이 새 시즌. 리셋한 날 판 것은 이전 시즌에 들어감 */
+const resetsSorted=()=>(S.resets||[]).slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+function seasonIdx(date,RS=resetsSorted()){let k=0;for(const r of RS)if(r.date<date)k++;return k}
+function principalAt(date,RS=resetsSorted()){const k=seasonIdx(date,RS),r=k?RS[k-1]:null;
+  return (r?r.seed:0)+S.deposits.filter(d=>(!r||d.date>r.date)&&d.date<=date).reduce((s,d)=>s+d.amount,0)}
 function compute(){
-  const f=S.fees,pos={},rows=[],sells=[];let cum=0,w=0,l=0;
+  const f=S.fees,pos={},rows=[],sells=[],RS=resetsSorted(),sc={};
   const ts=S.trades.map((t,i)=>({...t,i})).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.i-b.i);
   for(const t of ts){
     const p=pos[t.name]||(pos[t.name]={qty:0,avg:0,fee:0,open:t.date});const r={...t};
@@ -314,15 +342,20 @@ function compute(){
       const amt=t.price*t.qty,cost=Math.floor(amt*f.sell/100)+Math.floor(amt*f.tax/100),bf=p.fee*t.qty/p.qty,basis=p.avg*t.qty;
       const pl=amt-cost-basis-bf,ret=pl/(basis+bf),avg=p.avg,hold=days(p.open,t.date);
       p.fee-=bf;p.qty-=t.qty;if(p.qty===0){p.avg=0;p.fee=0}
-      cum+=pl;pl>0?w++:l++;
-      const prin=S.deposits.filter(d=>d.date<=t.date).reduce((s,d)=>s+d.amount,0);
-      Object.assign(r,{n:sells.length+1,avg,pl,ret,hold,cum,cumRet:prin>0?cum/prin:0,w,l});sells.push(r);
+      const k=seasonIdx(t.date,RS),a=sc[k]||(sc[k]={cum:0,w:0,l:0,n:0});
+      a.cum+=pl;a.n++;pl>0?a.w++:a.l++;
+      const prin=principalAt(t.date,RS);
+      Object.assign(r,{n:sells.length+1,sn:a.n,season:k+1,avg,pl,ret,hold,cum:a.cum,cumRet:prin>0?a.cum/prin:0,w:a.w,l:a.l});sells.push(r);
     }
     rows.push(r);
   }
   const holds=Object.entries(pos).filter(([,p])=>p.qty>0).map(([name,p])=>({name,...p}));
-  const prin=S.deposits.reduce((s,d)=>s+d.amount,0);
-  return{rows,sells,holds,cum,w,l,prin};
+  const K=RS.length,cur=sc[K]||{cum:0,w:0,l:0,n:0},last=K?RS[K-1]:null;
+  const prin=(last?last.seed:0)+S.deposits.filter(d=>!last||d.date>last.date).reduce((s,d)=>s+d.amount,0);
+  const firstDate=[...S.deposits.map(d=>d.date),...S.trades.map(t=>t.date)].sort()[0]||'';
+  const seasons=RS.map((r,k)=>{const a=sc[k]||{cum:0,w:0,l:0,n:0},pr=principalAt(r.date,RS),bal=pr+a.cum;
+    return{no:k+1,id:r.id,start:k?RS[k-1].date:firstDate,end:r.date,prin:pr,cum:a.cum,ret:pr>0?a.cum/pr:0,w:a.w,l:a.l,n:a.n,bal,seed:r.seed,out:bal-r.seed}});
+  return{rows,sells,holds,cum:cur.cum,w:cur.w,l:cur.l,prin,season:K+1,since:last?last.date:'',seasons};
 }
 
 function renderAll(){
@@ -330,6 +363,8 @@ function renderAll(){
   $('kPl').textContent=sWon(R.cum);$('kPl').className=cls(R.cum);
   const cr=R.prin>0?R.cum/R.prin:0;$('kRet').textContent=pct(cr);$('kRet').className=cls(cr);
   $('kPrin').textContent=won(R.prin)+'원';
+  $('lockTxt').textContent=R.season>1?`나만 보는 숫자 · 시즌 ${R.season} (${dot(R.since)} 리셋 이후) · 카드에는 안 들어가요`:'나만 보는 숫자 · 카드에는 안 들어가요';
+  renderSeasons();
   $('kWin').textContent=R.w+R.l?R.w+'승 '+R.l+'패':'-';
   $('sampleNote').hidden=!S.sample;
   $('showAmt').checked=!!S.showAmt;
@@ -393,7 +428,8 @@ async function drawCard(){
   const memo=(s.memo||'').trim();
   if(memo){T(x,'코멘트',RX,340,'600 32px '+SANS,C.mute);wrap(x,memo,RW,'500 40px '+SANS,4).forEach((ln,i)=>T(x,ln,RX,400+i*54,'500 40px '+SANS,C.ink))}
   x.fillStyle=C.panel;x.fillRect(0,640,1600,260);
-  const cols=[[64,'누적수익률',pct(s.cumRet),ccol],[620,'승률',s.w+'승 '+s.l+'패',C.ink],[1100,'누적 매도',s.n+'회',C.ink]];
+  const sz=(S.resets||[]).length>0;
+  const cols=[[64,sz?`시즌 ${s.season} 누적수익률`:'누적수익률',pct(s.cumRet),ccol],[620,'승률',s.w+'승 '+s.l+'패',C.ink],[1100,sz?'시즌 매도':'누적 매도',(sz?s.sn:s.n)+'회',C.ink]];
   for(const[cx,lab,val,c]of cols){T(x,lab,cx,718,'600 34px '+SANS,C.mute);T(x,val,cx,804,'800 72px '+SANS,c)}
   T(x,'승률 '+Math.round(s.w/(s.w+s.l)*100)+'%',620,858,'500 30px '+SANS,C.mute);
   if(amt)T(x,'누적 '+sWon(s.cum),64,858,'600 30px '+SANS,ccol);
@@ -507,14 +543,15 @@ function renderFlow(){
   const ss=R.sells;
   if(!ss.length){$('flowBox').innerHTML='<p class="note">매도 기록이 생기면 여기에 쌓여요.</p>';return}
   const mx=Math.max(...ss.map(s=>Math.abs(s.cumRet)),1e-9),neg=ss.some(s=>s.cumRet<0),z=neg?50:0,span=neg?50:100;
-  $('flowBox').innerHTML=ss.map(s=>{const w=Math.abs(s.cumRet)/mx*span,c=s.cumRet>0?'var(--red)':s.cumRet<0?'var(--blue)':'var(--mute)',pos=s.cumRet<0?`right:${100-z}%`:`left:${z}%`;
-    return `<div class="fr"><span class="fl">#${String(s.n).padStart(2,'0')} <b>${esc(s.name)}</b> ${dot(s.date).slice(5)}</span><span class="tr"><span class="bar" style="${pos};width:${w.toFixed(2)}%;background:${c}"></span><span class="zero" style="left:${z}%"></span></span><span class="fv ${cls(s.cumRet)}">${pct(s.cumRet)}</span></div>`}).join('');
+  const RS=resetsSorted();
+  $('flowBox').innerHTML=ss.map((s,i)=>{const sep=s.season>1&&(i===0||ss[i-1].season!==s.season)?`<div class="fsep">시즌 ${s.season} 시작 · ${dot(RS[s.season-2].date)} 리셋 · 새 시드 ${won(RS[s.season-2].seed)}원</div>`:'';const w=Math.abs(s.cumRet)/mx*span,c=s.cumRet>0?'var(--red)':s.cumRet<0?'var(--blue)':'var(--mute)',pos=s.cumRet<0?`right:${100-z}%`:`left:${z}%`;
+    return sep+`<div class="fr"><span class="fl">#${String(s.n).padStart(2,'0')} <b>${esc(s.name)}</b> ${dot(s.date).slice(5)}</span><span class="tr"><span class="bar" style="${pos};width:${w.toFixed(2)}%;background:${c}"></span><span class="zero" style="left:${z}%"></span></span><span class="fv ${cls(s.cumRet)}">${pct(s.cumRet)}</span></div>`}).join('');
 }
 function renderStat(){
   const s=R.sells.find(v=>v.id===sel);
   if(!s){$('pStat').innerHTML='';$('pStat').hidden=true;return}
   $('pStat').hidden=false;
-  $('pStat').innerHTML=`<div><span>이번 수익률</span><b class="${cls(s.ret)}">${pct(s.ret)}</b></div><div><span>누적수익률</span><b class="${cls(s.cumRet)}">${pct(s.cumRet)}</b></div><p>#${String(s.n).padStart(2,'0')} ${esc(s.name)} 매도 시점 기준 · 글 쓸 때 참고용이에요</p>`;
+  $('pStat').innerHTML=`<div><span>이번 수익률</span><b class="${cls(s.ret)}">${pct(s.ret)}</b></div><div><span>${(S.resets||[]).length?`시즌 ${s.season} 누적수익률`:'누적수익률'}</span><b class="${cls(s.cumRet)}">${pct(s.cumRet)}</b></div><p>#${String(s.n).padStart(2,'0')} ${esc(s.name)} 매도 시점 기준 · 글 쓸 때 참고용이에요</p>`;
 }
 
 /* ---------- form ---------- */
@@ -563,13 +600,43 @@ $('df').addEventListener('submit',e=>{
   e.preventDefault();const date=$('dDate').value,amt=Math.round(num($('dAmt').value));
   if(!date||!(amt>0)){say('depMsg','날짜와 금액을 넣어 주세요.');return}
   const amount=depKind==='out'?-amt:amt;
-  if(amount<0){const net=S.deposits.filter(d=>d.date<=date).reduce((s,d)=>s+d.amount,0);
+  if(amount<0){const net=principalAt(date);
     if(net+amount<=0){say('depMsg','그날까지 넣은 원금('+won(net)+'원)보다 많이 뺄 수는 없어요.');return}}
   S.deposits.push({id:uid(),date,amount});S.sample=false;$('dAmt').value='';
   say('depMsg',amount<0?'출금을 기록했어요.':'입금을 기록했어요.');renderAll();
 });
 $('deps').addEventListener('click',e=>{const b=e.target.closest('[data-dep]');if(!b)return;S.deposits=S.deposits.filter(d=>d.id!==b.dataset.dep);renderAll()});
 for(const[k,id]of[['buy','feeBuy'],['sell','feeSell'],['tax','feeTax']])$(id).addEventListener('change',e=>{const v=parseFloat(e.target.value);if(v>=0&&v<100){S.fees[k]=v;renderAll()}else e.target.value=S.fees[k]});
+
+/* ---------- 시드 리셋 ---------- */
+function curBalance(){return R.prin+R.cum}
+/* 리셋 날짜 기준 잔액: 그날까지의 순입금 + 그 시즌에서 그날까지 실현한 손익 */
+function balanceAt(date){const k=seasonIdx(date);return principalAt(date)+R.sells.filter(s=>s.season===k+1&&s.date<=date).reduce((a,s)=>a+s.pl,0)}
+function rPreview(){
+  const seed=Math.round(num($('rSeed').value));if(!(seed>0)){say('rMsg','');return}
+  const date=$('rDate').value;if(!date){say('rMsg','');return}
+  const d=balanceAt(date)-seed;
+  say('rMsg',d>0?`${dot(date)} 기준 잔액 ${won(balanceAt(date))}원에서 ${won(d)}원을 인출한 것으로 기록돼요.`:d<0?`${dot(date)} 기준 잔액보다 ${won(-d)}원 많아요. 그만큼 추가 입금한 것으로 기록돼요.`:'인출 없이 지금 잔액 그대로 새 시즌을 시작해요.');
+}
+function renderSeasons(){
+  const b=curBalance();
+  $('rBal').innerHTML=`<span>지금 시즌 ${R.season} · 실현 기준 잔액</span><b>${won(b)}원</b><span>순입금 ${won(R.prin)}원 + 실현손익 ${sWon(R.cum)} · 보유 종목 평가손익은 빠져 있어요</span>`;
+  const ss=R.seasons;$('seasonWrap').hidden=!ss.length;
+  $('seasons').innerHTML=ss.map((s,i)=>`<tr><td><b>시즌 ${s.no}</b></td><td>${s.start?dot(s.start):''} ~ ${dot(s.end)}</td><td class="n">${won(s.prin)}</td><td class="n ${cls(s.cum)}">${sWon(s.cum)}</td><td class="n ${cls(s.ret)}">${pct(s.ret)}</td><td>${s.w+s.l?s.w+'승 '+s.l+'패':'-'}</td><td class="n">${s.out>0?won(s.out)+'원':s.out<0?'추가 '+won(-s.out)+'원':'-'}</td><td class="n">${won(s.seed)}원</td><td class="n">${i===ss.length-1?`<button class="sm" data-unreset="${esc(s.id)}">리셋 취소</button>`:''}</td></tr>`).join('');
+}
+$('rDate').value=today();
+$('rSeed').addEventListener('input',rPreview);$('rDate').addEventListener('change',rPreview);
+$('rf').addEventListener('submit',e=>{
+  e.preventDefault();const date=$('rDate').value,seed=Math.round(num($('rSeed').value));
+  if(!date||!(seed>0)){say('rMsg','리셋 날짜와 새 시드를 넣어 주세요.');return}
+  const RS=resetsSorted(),last=RS[RS.length-1];
+  if(last&&date<=last.date){say('rMsg',`지난 리셋(${dot(last.date)})보다 뒤의 날짜여야 해요.`);return}
+  if(!S.deposits.length){say('rMsg','먼저 원금을 기록해 주세요.');return}
+  S.resets=[...(S.resets||[]),{id:uid(),date,seed}];S.sample=false;$('rSeed').value='';
+  renderAll();say('rMsg',`새 시즌(시즌 ${R.season})을 시작했어요. 새 시드 ${won(seed)}원으로 ${dot(date)} 다음 날 매도부터 새로 계산돼요.`);
+});
+$('seasons').addEventListener('click',e=>{const b=e.target.closest('[data-unreset]');if(!b)return;
+  S.resets=(S.resets||[]).filter(r=>r.id!==b.dataset.unreset);renderAll();say('rMsg','마지막 리셋을 취소했어요. 이전 시즌으로 다시 합쳐서 계산돼요.')});
 
 /* ---------- backup ---------- */
 $('exp').addEventListener('click',async()=>{
@@ -586,7 +653,7 @@ $('imp').addEventListener('change',async e=>{
 $('reset').addEventListener('click',()=>{S=clone(SAMPLE);sel=null;renderAll();say('bakMsg','샘플 데이터로 되돌렸어요.')});
 $('wipe').addEventListener('click',()=>{
   if(Date.now()-wipeArm>4000){wipeArm=Date.now();$('wipe').textContent='한 번 더 누르면 전부 지워요';setTimeout(()=>{$('wipe').textContent='모두 지우기'},4000);return}
-  S={sample:false,showAmt:false,fees:clone(S.fees),deposits:[],trades:[]};sel=null;wipeArm=0;$('wipe').textContent='모두 지우기';renderAll();say('bakMsg','모두 지웠어요. 원금부터 넣고 시작하세요.');
+  S={sample:false,showAmt:false,fees:clone(S.fees),deposits:[],trades:[],resets:[]};sel=null;wipeArm=0;$('wipe').textContent='모두 지우기';renderAll();say('bakMsg','모두 지웠어요. 원금부터 넣고 시작하세요.');
 });
 
 renderAll();
